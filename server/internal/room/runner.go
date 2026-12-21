@@ -69,7 +69,7 @@ func (r *RunnerRoom) Advance(distance int) models.RunnerGameState {
 		for _, obstacle := range []struct{ at int; action string }{
 			{200, "jump"}, {400, "slide"}, {600, "jump"}, {800, "slide"},
 		} {
-			if player.Progress < obstacle.at && next >= obstacle.at && player.Action != obstacle.action {
+			if player.Progress < obstacle.at+30 && next >= obstacle.at-30 && player.Action != obstacle.action {
 				next -= 35 // a missed obstacle costs track distance
 			}
 		}
