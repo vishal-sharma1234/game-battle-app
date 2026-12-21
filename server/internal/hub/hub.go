@@ -245,6 +245,8 @@ func (h *Hub) unregister(client *Client) {
 		}
 	}
 	if race != nil {
+		state := race.Forfeit(client.ID)
+		h.broadcastRunner(race, state)
 		for id := range race.Players {
 			if id != client.ID { if opponent := h.getClient(id); opponent != nil { opponent.Emit(models.OpponentGone, map[string]string{"player_name": client.Name}) } }
 		}
