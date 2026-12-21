@@ -25,7 +25,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` and use two browser tabs to test matchmaking.
+Open `http://localhost:5173`. Use two browser tabs (or two devices on the same network) to test multiplayer matchmaking. Choose **Boy Runner** from the game menu to test the runner race.
 
 ## Start Redis with Docker
 
@@ -45,13 +45,17 @@ npm run android:sync
 npm run android:open
 ```
 
-For a physical Android device, update the WebSocket URL in `src/hooks/useBattleSocket.ts` to the LAN address of the Go server.
+For a physical Android device, set `VITE_WS_URL=ws://YOUR_COMPUTER_LAN_IP:8080/ws` in the client environment before building. Both Battle and Runner use this setting.
 
 ## WebSocket protocol
 
-Client messages: `JOIN_QUEUE`, `LEAVE_QUEUE`, `PLAYER_ACTION`.
+Battle client messages: `JOIN_QUEUE`, `LEAVE_QUEUE`, `PLAYER_ACTION`.
 
-Server messages: `MATCH_FOUND`, `STATE_UPDATE`, `MATCH_END`, `OPPONENT_DISCONNECTED`, `ERROR`.
+Runner client messages: `JOIN_RUNNER_QUEUE`, `LEAVE_RUNNER_QUEUE`, `RUNNER_INPUT`.
+
+Runner server messages: `RUNNER_MATCH_FOUND`, `RUNNER_STATE_UPDATE`. The race starts after a 3-second countdown. The server owns race progress and checks hurdles at 200m/600m (jump) and barriers at 400m/800m (slide). Missing an obstacle costs distance. Runner inputs are `run`, `jump`, and `slide`.
+
+Keyboard controls: Space / Arrow Up to jump; Arrow Down to slide. On touch screens, hold the Jump or Slide buttons.
 
 ## Health check
 
