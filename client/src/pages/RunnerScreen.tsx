@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRunnerSocket } from "../hooks/useRunnerSocket";
 
 interface Props { onBack: () => void }
@@ -95,10 +95,18 @@ export default function RunnerScreen({ onBack }: Props) {
             {opponent && lane(opponent, false)}
           </div>
           {race.state?.status === "racing" && (
-            <div className="mt-6 grid grid-cols-2 gap-3">
+            <>
+              <div className="mt-5 rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-center text-sm font-bold text-amber-200">
+                {((me?.progress ?? 0) < 200) ? "Next obstacle: JUMP at 200m" :
+                 ((me?.progress ?? 0) < 400) ? "Next obstacle: SLIDE at 400m" :
+                 ((me?.progress ?? 0) < 600) ? "Next obstacle: JUMP at 600m" :
+                 ((me?.progress ?? 0) < 800) ? "Next obstacle: SLIDE at 800m" : "Final sprint! Reach the finish!"}
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3">
               <button onPointerDown={e => { e.preventDefault(); press("jump"); }} onPointerUp={release} onPointerCancel={release} onPointerLeave={release} className={`min-h-20 touch-none rounded-2xl border text-xl font-black ${held === "jump" ? "border-cyan-300 bg-cyan-400/30" : "border-cyan-400/30 bg-cyan-500/15"}`}>⬆ JUMP</button>
               <button onPointerDown={e => { e.preventDefault(); press("slide"); }} onPointerUp={release} onPointerCancel={release} onPointerLeave={release} className={`min-h-20 touch-none rounded-2xl border text-xl font-black ${held === "slide" ? "border-amber-300 bg-amber-400/30" : "border-amber-400/30 bg-amber-500/15"}`}>⬇ SLIDE</button>
-            </div>
+              </div>
+            </>
           )}
           <p className="mt-4 text-center text-xs text-zinc-500">Keyboard: Space / ↑ to jump • ↓ to slide • Touch: hold the buttons</p>
           {result && <button onClick={() => { race.reset(); }} className="mt-5 min-h-12 w-full rounded-xl bg-lime-400 font-black text-zinc-950">Race again</button>}
