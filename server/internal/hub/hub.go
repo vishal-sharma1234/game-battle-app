@@ -82,6 +82,7 @@ func (h *Hub) handle(event Event) {
 	if client == nil { return }
 	switch event.Message.Type {
 	case models.JoinQueue:
+		h.runnerQueue.Leave(client.ID)
 		var payload models.JoinPayload
 		if len(event.Message.Payload) > 0 { _ = json.Unmarshal(event.Message.Payload, &payload) }
 		if payload.PlayerName == "" { payload.PlayerName = "Fighter" }
@@ -98,6 +99,7 @@ func (h *Hub) handle(event Event) {
 		}
 		h.applyAction(client.ID, payload.Action)
 	case models.JoinRunnerQueue:
+		h.queue.Leave(client.ID)
 		var payload models.JoinPayload
 		if len(event.Message.Payload) > 0 { _ = json.Unmarshal(event.Message.Payload, &payload) }
 		if payload.PlayerName == "" { payload.PlayerName = "Runner" }
