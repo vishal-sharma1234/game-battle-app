@@ -57,6 +57,20 @@ func (r *RunnerRoom) ApplyInput(playerID, action string) (models.RunnerGameState
 	return r.snapshotLocked(), true
 }
 
+// Forfeit ends the race when a player disconnects.
+func (r *RunnerRoom) Forfeit(playerID string) models.RunnerGameState {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.State.Status != "ended" && r.Players[playerID] {
+		for id := range r.Players {
+			if id != playerID { r.State.WinnerID = id; break }
+		}
+		r.State.Status = "ended"
+		r.State.UpdatedAt = time.Now().UnixMilli()
+	}
+	return r.snapshotLocked()
+}
+
 // Advance simulates a server-authoritative track. Each lane has obstacles at fixed
 // distances; jump is required at 200/600 and slide at 400/800.
 func (r *RunnerRoom) Advance(distance int) models.RunnerGameState {
