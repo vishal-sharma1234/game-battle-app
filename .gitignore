@@ -1,0 +1,20 @@
+
+# Node.js
+client/node_modules/
+client/dist/
+
+# Go
+server/api.exe
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db

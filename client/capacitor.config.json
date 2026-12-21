@@ -1,0 +1,9 @@
+{
+  "appId": "com.battlearena.app",
+  "appName": "BattleArena",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  }
+}

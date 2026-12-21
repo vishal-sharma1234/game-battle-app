@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/actionbar.tsx","./src/components/battlelog.tsx","./src/components/playercard.tsx","./src/components/resultmodal.tsx","./src/hooks/usebattlesocket.ts","./src/pages/battlescreen.tsx","./src/pages/lobbyscreen.tsx","./src/pages/resultscreen.tsx"],"version":"5.9.3"}
