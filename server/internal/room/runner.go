@@ -10,22 +10,20 @@ import (
 const runnerFinishDistance = 1000
 
 type RunnerRoom struct {
-	mu      sync.Mutex
-	State   models.RunnerGameState
+	mu sync.Mutex
+	State models.RunnerGameState
 	Players map[string]bool
 }
 
 func NewRunnerRoom(roomID string, players []models.RunnerPlayerState) *RunnerRoom {
 	state := models.RunnerGameState{
-		RoomID: roomID,
-		Status: "countdown",
+		RoomID: roomID, Status: "countdown",
 		Players: make(map[string]models.RunnerPlayerState, len(players)),
 		UpdatedAt: time.Now().UnixMilli(),
 	}
 	memberIDs := make(map[string]bool, len(players))
 	for _, player := range players {
-		player.Progress = 0
-		player.Action = "run"
+		player.Progress, player.Action = 0, "run"
 		state.Players[player.ID] = player
 		memberIDs[player.ID] = true
 	}
@@ -33,43 +31,25 @@ func NewRunnerRoom(roomID string, players []models.RunnerPlayerState) *RunnerRoo
 }
 
 func (r *RunnerRoom) Contains(playerID string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	r.mu.Lock(); defer r.mu.Unlock()
 	return r.Players[playerID]
 }
-
 func (r *RunnerRoom) Snapshot() models.RunnerGameState {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	copyState := r.State
-	copyState.Players = make(map[string]models.RunnerPlayerState, len(r.State.Players))
-	for id, player := range r.State.Players {
-		copyState.Players[id] = player
-	}
-	return copyState
+	r.mu.Lock(); defer r.mu.Unlock()
+	return r.snapshotLocked()
 }
-
 func (r *RunnerRoom) Start() models.RunnerGameState {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	r.mu.Lock(); defer r.mu.Unlock()
 	if r.State.Status == "countdown" {
 		r.State.Status = "racing"
 		r.State.UpdatedAt = time.Now().UnixMilli()
 	}
 	return r.snapshotLocked()
 }
-
 func (r *RunnerRoom) ApplyInput(playerID, action string) (models.RunnerGameState, bool) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.State.Status != "racing" || !r.Players[playerID] {
-		return r.snapshotLocked(), false
-	}
-	switch action {
-	case "run", "jump", "slide":
-	default:
-		return r.snapshotLocked(), false
-	}
+	r.mu.Lock(); defer r.mu.Unlock()
+	if r.State.Status != "racing" || !r.Players[playerID] { return r.snapshotLocked(), false }
+	switch action { case "run", "jump", "slide": default: return r.snapshotLocked(), false }
 	player := r.State.Players[playerID]
 	player.Action = action
 	r.State.Players[playerID] = player
@@ -77,49 +57,40 @@ func (r *RunnerRoom) ApplyInput(playerID, action string) (models.RunnerGameState
 	return r.snapshotLocked(), true
 }
 
-// Advance is called by the server tick. Client-reported progress is never trusted.
+// Advance simulates a server-authoritative track. Each lane has obstacles at fixed
+// distances; jump is required at 200/600 and slide at 400/800.
 func (r *RunnerRoom) Advance(distance int) models.RunnerGameState {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.State.Status != "racing" {
-		return r.snapshotLocked()
-	}
+	r.mu.Lock(); defer r.mu.Unlock()
+	if r.State.Status != "racing" { return r.snapshotLocked() }
+	if distance < 1 { distance = 1 }
 	for id, player := range r.State.Players {
-		if player.Finished {
-			continue
+		if player.Finished { continue }
+		next := player.Progress + distance
+		for _, obstacle := range []struct{ at int; action string }{
+			{200, "jump"}, {400, "slide"}, {600, "jump"}, {800, "slide"},
+		} {
+			if player.Progress < obstacle.at && next >= obstacle.at && player.Action != obstacle.action {
+				next -= 35 // a missed obstacle costs track distance
+			}
 		}
-		if distance < 1 {
-			distance = 1
-		}
-		player.Progress += distance
+		if next < player.Progress { next = player.Progress }
+		player.Progress = next
 		if player.Progress >= runnerFinishDistance {
 			player.Progress = runnerFinishDistance
 			player.Finished = true
-			if r.State.WinnerID == "" {
-				r.State.WinnerID = id
-			}
+			if r.State.WinnerID == "" { r.State.WinnerID = id }
 		}
 		r.State.Players[id] = player
 	}
 	allFinished := true
-	for _, player := range r.State.Players {
-		if !player.Finished {
-			allFinished = false
-			break
-		}
-	}
-	if allFinished || r.State.WinnerID != "" {
-		r.State.Status = "ended"
-	}
+	for _, player := range r.State.Players { if !player.Finished { allFinished = false; break } }
+	if allFinished || r.State.WinnerID != "" { r.State.Status = "ended" }
 	r.State.UpdatedAt = time.Now().UnixMilli()
 	return r.snapshotLocked()
 }
-
 func (r *RunnerRoom) snapshotLocked() models.RunnerGameState {
 	copyState := r.State
 	copyState.Players = make(map[string]models.RunnerPlayerState, len(r.State.Players))
-	for id, player := range r.State.Players {
-		copyState.Players[id] = player
-	}
+	for id, player := range r.State.Players { copyState.Players[id] = player }
 	return copyState
 }
