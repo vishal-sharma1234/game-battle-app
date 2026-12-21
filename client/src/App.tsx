@@ -35,7 +35,7 @@ export default function App() {
   }
   return (
     <div>
-      <button onClick={() => setScreen("menu")} className="fixed left-4 top-4 z-10 rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-xs">← Games</button>
+      <button onClick={() => { if (battle.searching) battle.leaveQueue(); setScreen("menu"); }} className="fixed left-4 top-4 z-10 rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-xs">← Games</button>
       <LobbyScreen
         searching={battle.searching}
         connected={battle.connected}
