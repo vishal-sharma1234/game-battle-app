@@ -1,117 +1,99 @@
-import { useEffect, useState } from "react";
-import { useRunnerSocket } from "../hooks/useRunnerSocket";
+import { useEffect, useRef, useState } from "react";
 
 interface Props { onBack: () => void }
+type Obstacle = { id: number; lane: number; kind: "rock" | "barrier" | "gap"; z: number };
+const lanes = [-1, 0, 1];
 
 export default function RunnerScreen({ onBack }: Props) {
-  const race = useRunnerSocket();
-  const [name, setName] = useState("");
-  const [held, setHeld] = useState<"jump" | "slide" | null>(null);
-  const me = race.match && race.state?.players[race.match.player_id];
-  const opponent = race.match && race.state?.players[race.match.opponent_id];
-  const result = race.state?.status === "ended" && race.state.winner_id
-    ? race.state.winner_id === race.match?.player_id ? "You won!" : "Opponent wins!"
-    : null;
+  const [lane, setLane] = useState(0);
+  const [jumping, setJumping] = useState(false);
+  const [sliding, setSliding] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [gameOver, setGameOver] = useState(false);
+  const [distance, setDistance] = useState(0);
+  const [coins, setCoins] = useState(0);
+  const [speed, setSpeed] = useState(1);
+  const [obstacles, setObstacles] = useState<Obstacle[]>([]);
+  const [notice, setNotice] = useState("Tap START to run");
+  const nextId = useRef(1);
+  const laneRef = useRef(0);
+  const actionRef = useRef<"run" | "jump" | "slide">("run");
 
-  const press = (action: "jump" | "slide") => {
-    setHeld(action);
-    race.sendInput(action);
+  const start = () => {
+    setLane(0); laneRef.current = 0; setDistance(0); setCoins(0); setSpeed(1);
+    setObstacles([]); setGameOver(false); setRunning(true); setNotice("Swipe or use arrow keys!");
   };
-  const release = () => {
-    setHeld(null);
-    race.sendInput("run");
+  const moveLane = (delta: number) => {
+    if (!running || gameOver) return;
+    const next = Math.max(-1, Math.min(1, laneRef.current + delta));
+    laneRef.current = next; setLane(next);
+  };
+  const act = (action: "jump" | "slide") => {
+    if (!running || gameOver) return;
+    actionRef.current = action;
+    if (action === "jump") { setJumping(true); setSliding(false); }
+    else { setSliding(true); setJumping(false); }
+    window.setTimeout(() => {
+      actionRef.current = "run"; setJumping(false); setSliding(false);
+    }, 650);
   };
 
   useEffect(() => {
-    if (!race.match || race.state?.status !== "racing") return;
-    const down = (event: KeyboardEvent) => {
-      if (["ArrowUp", "ArrowDown", " ", "w", "s"].includes(event.key)) event.preventDefault();
-      if (event.repeat) return;
-      if (event.key === "ArrowUp" || event.key === " " || event.key.toLowerCase() === "w") press("jump");
-      if (event.key === "ArrowDown" || event.key.toLowerCase() === "s") press("slide");
+    if (!running || gameOver) return;
+    const key = (e: KeyboardEvent) => {
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(e.key)) e.preventDefault();
+      if (e.key === "ArrowLeft" || e.key.toLowerCase() === "a") moveLane(-1);
+      if (e.key === "ArrowRight" || e.key.toLowerCase() === "d") moveLane(1);
+      if (e.key === "ArrowUp" || e.key === " ") act("jump");
+      if (e.key === "ArrowDown") act("slide");
     };
-    const up = (event: KeyboardEvent) => {
-      if (["ArrowUp", "ArrowDown", " ", "w", "s"].includes(event.key)) release();
-    };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
-  }, [race.match, race.state?.status, race.sendInput]);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [running, gameOver]);
 
-  const progress = (value: number) => Math.min(100, value / 10);
-  const lane = (player: { name: string; progress: number; action: string; finished: boolean }, mine: boolean) => (
-    <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 p-3">
-      <div className="mb-2 flex justify-between text-xs font-bold">
-        <span>{mine ? "YOU" : player.name}</span><span>{player.progress} / 1000 m</span>
-      </div>
-      <div className="relative h-20 overflow-hidden rounded-xl bg-gradient-to-b from-emerald-900 to-emerald-950">
-        <div className="absolute inset-x-0 top-1/2 border-t-2 border-dashed border-white/20" />
-        <div className="absolute right-2 top-2 bottom-2 w-1 rounded bg-white/80" />
-        <div className="absolute top-1/2 -translate-y-1/2 text-3xl transition-all duration-100" style={{ left: `calc(${progress(player.progress)}% - 1rem)` }}>
-          {player.action === "jump" ? "🤸" : player.action === "slide" ? "🛝" : "🏃"}
-        </div>
-        <div className="absolute bottom-1 left-2 text-[9px] font-black tracking-widest text-white/50">START</div>
-        <div className="absolute bottom-1 right-2 text-[9px] font-black tracking-widest text-white/70">FINISH</div>
-      </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
-        <div className="h-full rounded-full bg-lime-400 transition-all duration-100" style={{ width: `${progress(player.progress)}%` }} />
-      </div>
-      {player.finished && <p className="mt-1 text-xs font-bold text-lime-300">Finished!</p>}
-    </div>
-  );
+  useEffect(() => {
+    if (!running || gameOver) return;
+    const timer = window.setInterval(() => {
+      setDistance(d => {
+        const next = d + Math.round(1.2 * speed);
+        if (next % 85 === 0) setSpeed(s => Math.min(2.5, s + 0.08));
+        return next;
+      });
+      setObstacles(old => {
+        let hit = false;
+        const moved = old.map(o => ({ ...o, z: o.z + 7 * speed })).filter(o => {
+          if (o.z > 82 && o.z < 100 && o.lane === laneRef.current) {
+            const safe = (o.kind === "gap" && actionRef.current === "jump") ||
+              (o.kind === "barrier" && actionRef.current === "slide") ||
+              (o.kind === "rock" && laneRef.current !== o.lane);
+            if (!safe) hit = true;
+          }
+          return o.z < 110;
+        });
+        if (hit) { setGameOver(true); setRunning(false); setNotice("You hit an obstacle!"); }
+        if (Math.random() < 0.12) moved.push({ id: nextId.current++, lane: lanes[Math.floor(Math.random() * 3)], kind: (["rock", "barrier", "gap"] as const)[Math.floor(Math.random() * 3)], z: 0 });
+        return moved;
+      });
+      if (Math.random() < 0.22) setCoins(c => c + 1);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [running, gameOver, speed]);
 
-  return (
-    <main className="mx-auto min-h-dvh max-w-2xl px-4 py-8">
-      <header className="mb-8 flex items-center justify-between">
-        <button onClick={onBack} className="rounded-xl border border-white/10 px-4 py-2 text-sm">← Games</button>
-        <span className="text-xs font-black uppercase tracking-[0.25em] text-lime-300">BattleArena • Runner</span>
-      </header>
-
-      {!race.match ? (
-        <section className="mx-auto max-w-md rounded-3xl border border-white/10 bg-white/[0.04] p-6 text-center">
-          <div className="mb-4 text-6xl">🏃‍♂️</div>
-          <p className="text-xs font-black uppercase tracking-[0.3em] text-lime-300">Multiplayer race</p>
-          <h1 className="mt-2 text-3xl font-black">Ready, set, run!</h1>
-          <p className="mt-3 text-sm text-zinc-400">Race another player. Jump over hurdles and slide under barriers.</p>
-          <input value={name} onChange={e => setName(e.target.value)} maxLength={24} placeholder="Your runner name" className="mt-6 h-12 w-full rounded-xl border border-white/10 bg-black/30 px-4 outline-none focus:border-lime-400" />
-          {race.searching ? (
-            <button onClick={race.leaveQueue} className="mt-3 min-h-12 w-full rounded-xl border border-lime-400/30 bg-lime-400/10 font-bold">Searching… Cancel</button>
-          ) : (
-            <button onClick={() => race.findRace(name.trim() || "Runner")} className="mt-3 min-h-12 w-full rounded-xl bg-lime-400 font-black text-zinc-950">Find a race</button>
-          )}
-          <p className="mt-4 text-xs text-zinc-500">{race.connected ? "Server connected" : "Connects when you search"}</p>
-          {race.error && <p className="mt-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{race.error}</p>}
-        </section>
-      ) : (
-        <section>
-          <div className="mb-5 text-center">
-            <p className="text-xs font-black uppercase tracking-[0.3em] text-lime-300">Room {race.match.room_id.slice(-8)}</p>
-            <h1 className="mt-2 text-3xl font-black">{result || (race.state?.status === "countdown" ? "Get ready…" : "Keep running!")}</h1>
-            {race.state?.status === "countdown" && <p className="mt-2 text-sm text-zinc-400">Race starts in 3 seconds</p>}
-            {race.opponentDisconnected && <p className="mt-2 text-sm text-amber-300">Your opponent disconnected.</p>}
-          </div>
-          <div className="grid gap-3">
-            {me && lane(me, true)}
-            {opponent && lane(opponent, false)}
-          </div>
-          {race.state?.status === "racing" && (
-            <>
-              <div className="mt-5 rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-center text-sm font-bold text-amber-200">
-                {((me?.progress ?? 0) < 200) ? "Next obstacle: JUMP at 200m" :
-                 ((me?.progress ?? 0) < 400) ? "Next obstacle: SLIDE at 400m" :
-                 ((me?.progress ?? 0) < 600) ? "Next obstacle: JUMP at 600m" :
-                 ((me?.progress ?? 0) < 800) ? "Next obstacle: SLIDE at 800m" : "Final sprint! Reach the finish!"}
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-3">
-              <button onPointerDown={e => { e.preventDefault(); press("jump"); }} onPointerUp={release} onPointerCancel={release} onPointerLeave={release} className={`min-h-20 touch-none rounded-2xl border text-xl font-black ${held === "jump" ? "border-cyan-300 bg-cyan-400/30" : "border-cyan-400/30 bg-cyan-500/15"}`}>⬆ JUMP</button>
-              <button onPointerDown={e => { e.preventDefault(); press("slide"); }} onPointerUp={release} onPointerCancel={release} onPointerLeave={release} className={`min-h-20 touch-none rounded-2xl border text-xl font-black ${held === "slide" ? "border-amber-300 bg-amber-400/30" : "border-amber-400/30 bg-amber-500/15"}`}>⬇ SLIDE</button>
-              </div>
-            </>
-          )}
-          <p className="mt-4 text-center text-xs text-zinc-500">Keyboard: Space / ↑ to jump • ↓ to slide • Touch: hold the buttons</p>
-          {result && <button onClick={() => { race.reset(); }} className="mt-5 min-h-12 w-full rounded-xl bg-lime-400 font-black text-zinc-950">Race again</button>}
-        </section>
-      )}
-    </main>
-  );
+  const touchStart = useRef<{x:number;y:number}|null>(null);
+  return <main className="mx-auto min-h-dvh max-w-3xl px-4 py-5 text-white">
+    <header className="mb-4 flex items-center justify-between"><button onClick={onBack} className="rounded-xl border border-white/15 px-4 py-2">← Games</button><b className="text-amber-300">TEMPLE DASH</b><span className="text-sm">🪙 {coins}</span></header>
+    <div className="mb-3 flex justify-between rounded-xl bg-zinc-900 px-4 py-3 text-sm"><span>Distance <b>{distance} m</b></span><span>Best run <b>{Math.max(distance, Number(localStorage.getItem("temple-best") || 0))} m</b></span></div>
+    <section onTouchStart={e => { const t=e.touches[0]; touchStart.current={x:t.clientX,y:t.clientY}; }} onTouchEnd={e => { if(!touchStart.current)return; const t=e.changedTouches[0], dx=t.clientX-touchStart.current.x, dy=t.clientY-touchStart.current.y; if(Math.abs(dx)>25)moveLane(dx>0?1:-1); else if(Math.abs(dy)>25)act(dy<0?"jump":"slide"); touchStart.current=null; }} className="relative mx-auto h-[ min(66vh,560px)] min-h-[420px] overflow-hidden rounded-[2rem] border-4 border-amber-900/70 bg-gradient-to-b from-sky-300 via-orange-200 to-emerald-900" style={{touchAction:"none"}}>
+      <div className="absolute inset-x-0 top-0 h-1/2 bg-[radial-gradient(circle_at_50%_20%,#fff7b2_0,transparent_20%),linear-gradient(#7dd3fc,#fbbf24)]"/>
+      <div className="absolute bottom-0 left-1/2 h-[90%] w-[150%] -translate-x-1/2 [clip-path:polygon(39%_0,61%_0,100%_100%,0_100%)] bg-gradient-to-b from-amber-700 to-stone-950"/>
+      <div className="absolute bottom-0 left-1/2 h-[90%] w-[150%] -translate-x-1/2 [clip-path:polygon(39%_0,61%_0,100%_100%,0_100%)] opacity-40" style={{backgroundImage:"repeating-linear-gradient(90deg,transparent 0 32%,#fcd34d 33% 34%,transparent 35% 66%,#fcd34d 67% 68%,transparent 69%)"}}/>
+      <div className="absolute left-3 top-3 rounded-lg bg-black/35 px-3 py-2 text-xs font-bold">🏃 RUN • SURVIVE</div>
+      {obstacles.map(o=><div key={o.id} className="absolute z-10 text-3xl transition-none" style={{left:`calc(50% + ${o.lane*24}% - 16px)`,top:`${Math.min(83,o.z)}%`,transform:`scale(${0.35+o.z/100})`}}>{o.kind==="rock"?"🪨":o.kind==="barrier"?"🚧":"🕳️"}</div>)}
+      <div className="absolute bottom-[13%] left-1/2 z-20 -translate-x-1/2 text-6xl drop-shadow-xl transition-all duration-100" style={{transform:`translateX(calc(-50% + ${lane*85}px)) ${jumping?"translateY(-75px) rotate(-12deg)":sliding?"translateY(25px) scaleY(.55)":"translateY(0)"}`}}>🏃🏻‍♂️</div>
+      <div className="absolute inset-x-0 bottom-3 z-30 flex justify-center gap-2 text-xs font-bold"><span className="rounded bg-black/40 px-3 py-1">← → CHANGE LANE</span><span className="rounded bg-black/40 px-3 py-1">↑ JUMP</span><span className="rounded bg-black/40 px-3 py-1">↓ SLIDE</span></div>
+      {!running && <div className="absolute inset-0 z-40 grid place-items-center bg-black/55 p-5 text-center"><div><div className="text-6xl">{gameOver?"💥":"🏛️"}</div><h1 className="mt-3 text-3xl font-black">{gameOver?"Run over":"Temple Dash"}</h1><p className="mt-2 text-sm text-white/80">{gameOver?`You ran ${distance} metres and collected ${coins} coins.`:notice}</p><button onClick={()=>{if(gameOver){const best=Math.max(distance,Number(localStorage.getItem("temple-best")||0));localStorage.setItem("temple-best",String(best));}start();}} className="mt-5 rounded-xl bg-amber-400 px-8 py-3 font-black text-black">{gameOver?"RUN AGAIN":"START RUNNING"}</button></div></div>}
+    </section>
+    <div className="mt-4 grid grid-cols-4 gap-2"><button onClick={()=>moveLane(-1)} className="rounded-xl bg-zinc-800 py-4 font-bold">← LANE</button><button onClick={()=>act("jump")} className="rounded-xl bg-sky-700 py-4 font-bold">⬆ JUMP</button><button onClick={()=>act("slide")} className="rounded-xl bg-orange-700 py-4 font-bold">⬇ SLIDE</button><button onClick={()=>moveLane(1)} className="rounded-xl bg-zinc-800 py-4 font-bold">LANE →</button></div>
+    <p className="mt-3 text-center text-xs text-zinc-400">Use arrow keys or swipe. Switch between 3 lanes, jump gaps, slide under barriers and avoid rocks.</p>
+  </main>;
 }
