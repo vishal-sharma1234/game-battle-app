@@ -1,5 +1,5 @@
-import EndlessRun from "./pages/EndlessRun";
+import ThreeRun from "./pages/ThreeRun";
 
 export default function App() {
-  return <EndlessRun />;
+  return <ThreeRun />;
 }
