@@ -128,8 +128,8 @@ export default function ThreeRun() {
     scene.fog = new THREE.Fog("#87b6a2", 36, 94);
 
     const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 160);
-    camera.position.set(0, 5.2, 10.8);
-    camera.lookAt(0, 1.2, -8);
+    camera.position.set(0, 4.8, 12);
+    camera.lookAt(0, 1.25, 0);
 
     scene.add(new THREE.HemisphereLight("#ffe6ad", "#345640", 2.2));
     const sun = new THREE.DirectionalLight("#fff1ba", 3.3);
@@ -206,73 +206,138 @@ export default function ThreeRun() {
 
     const runner = new THREE.Group();
     runner.position.set(0, 0, 5);
-    const skin = new THREE.MeshStandardMaterial({ color: "#bd774e", roughness: 0.85 });
-    const shirt = new THREE.MeshStandardMaterial({ color: "#e8c26a", roughness: 0.75 });
-    const pants = new THREE.MeshStandardMaterial({ color: "#3f4a59", roughness: 0.9 });
-    const boots = new THREE.MeshStandardMaterial({ color: "#4a3023", roughness: 1 });
+    const makeFabric = (color: string) => {
+      const textureCanvas = document.createElement("canvas");
+      textureCanvas.width = 96;
+      textureCanvas.height = 96;
+      const textureContext = textureCanvas.getContext("2d");
+      if (textureContext) {
+        textureContext.fillStyle = color;
+        textureContext.fillRect(0, 0, 96, 96);
+        for (let i = 0; i < 720; i++) {
+          const light = Math.random() > 0.5;
+          textureContext.fillStyle = light ? "rgba(255,255,255,.035)" : "rgba(0,0,0,.045)";
+          textureContext.fillRect(Math.random() * 96, Math.random() * 96, 1, 2);
+        }
+      }
+      const map = new THREE.CanvasTexture(textureCanvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(2, 2);
+      return new THREE.MeshStandardMaterial({ map, color: "#ffffff", roughness: 0.96 });
+    };
 
-    const hat = new THREE.MeshStandardMaterial({ color: "#6f4c2f", roughness: 0.9 });
-    const scarf = new THREE.MeshStandardMaterial({ color: "#b84b38", roughness: 0.85 });
-    const leather = new THREE.MeshStandardMaterial({ color: "#713e27", roughness: 0.95 });
+    const skin = new THREE.MeshStandardMaterial({ color: "#855943", roughness: 0.78 });
+    const shirt = makeFabric("#73745a");
+    const pants = makeFabric("#4d4a3e");
+    const boots = new THREE.MeshStandardMaterial({ color: "#49372b", roughness: 0.88 });
+    const hat = makeFabric("#5f5545");
+    const scarf = makeFabric("#6f5c4d");
+    const leather = new THREE.MeshStandardMaterial({ color: "#54402c", roughness: 0.93 });
+    const packFabric = makeFabric("#77704f");
+    const trim = new THREE.MeshStandardMaterial({ color: "#b19a68", roughness: 0.8 });
 
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.72, 5, 8), shirt);
-    torso.position.y = 1.55;
+    const torsoProfile = [
+      new THREE.Vector2(0, 0.9),
+      new THREE.Vector2(0.28, 0.92),
+      new THREE.Vector2(0.31, 1.08),
+      new THREE.Vector2(0.29, 1.34),
+      new THREE.Vector2(0.36, 1.62),
+      new THREE.Vector2(0.42, 1.86),
+      new THREE.Vector2(0.31, 2.02),
+      new THREE.Vector2(0, 2.04),
+    ];
+    const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 24), shirt);
     torso.castShadow = true;
+    torso.receiveShadow = true;
     runner.add(torso);
 
-    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.68, 0.12), leather);
-    vest.position.set(0, 1.58, -0.36);
+    const vest = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.55, 4, 10), leather);
+    vest.position.set(0, 1.48, -0.3);
+    vest.scale.set(1.3, 0.85, 0.34);
     vest.castShadow = true;
     runner.add(vest);
+    const vestSeam = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.8, 0.018), trim);
+    vestSeam.position.set(0, 1.53, -0.414);
+    runner.add(vestSeam);
 
-    const scarfMesh = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.055, 8, 16), scarf);
-    scarfMesh.position.y = 2.05;
+    const neck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.17, 0.22, 12),
+      skin,
+    );
+    neck.position.y = 2.08;
+    neck.castShadow = true;
+    runner.add(neck);
+
+    const scarfMesh = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.035, 8, 20), scarf);
+    scarfMesh.position.y = 2.08;
     scarfMesh.rotation.x = Math.PI / 2;
     scarfMesh.castShadow = true;
     runner.add(scarfMesh);
 
-    const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.55, 0.07), scarf);
-    scarfTail.position.set(0.24, 1.78, -0.42);
-    scarfTail.rotation.z = -0.18;
+    const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.34, 0.025), scarf);
+    scarfTail.position.set(0.22, 1.82, 0.39);
+    scarfTail.rotation.z = -0.14;
     scarfTail.castShadow = true;
     runner.add(scarfTail);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), skin);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.245, 24, 20), skin);
     head.position.y = 2.45;
-    head.scale.set(0.92, 1.05, 0.92);
+    head.scale.set(0.84, 1.16, 0.9);
     head.castShadow = true;
     runner.add(head);
 
-    [-0.115, 0.115].forEach((x) => {
+    [-1, 1].forEach((side) => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), skin);
+      ear.position.set(side * 0.22, 2.42, 0);
+      ear.scale.set(0.55, 1, 0.7);
+      ear.castShadow = true;
+      runner.add(ear);
+    });
+
+    [-0.075, 0.075].forEach((x) => {
       const eye = new THREE.Mesh(
-        new THREE.SphereGeometry(0.025, 8, 6),
+        new THREE.SphereGeometry(0.015, 8, 6),
         new THREE.MeshStandardMaterial({ color: "#24180f", roughness: 0.7 }),
       );
-      eye.position.set(x, 2.49, -0.315);
+      eye.position.set(x, 2.47, -0.212);
       runner.add(eye);
     });
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.11, 8), skin);
-    nose.position.set(0, 2.42, -0.37);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.065, 10), skin);
+    nose.position.set(0, 2.41, -0.24);
     nose.rotation.x = -Math.PI / 2;
     runner.add(nose);
 
     const hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.35, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48),
-      new THREE.MeshStandardMaterial({ color: "#2b1b15", roughness: 1 }),
+      new THREE.SphereGeometry(0.25, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      new THREE.MeshStandardMaterial({ color: "#30251e", roughness: 0.94 }),
     );
-    hair.position.y = 2.64;
+    hair.position.y = 2.58;
     hair.castShadow = true;
     runner.add(hair);
 
-    const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.34, 0.22, 16), hat);
-    hatCrown.position.y = 2.74;
+    const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.255, 0.17, 24), hat);
+    hatCrown.position.y = 2.68;
     hatCrown.castShadow = true;
     runner.add(hatCrown);
-    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.045, 20), hat);
-    hatBrim.position.y = 2.62;
-    hatBrim.scale.z = 0.82;
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.36, 0.03, 28), hat);
+    hatBrim.position.y = 2.6;
+    hatBrim.scale.z = 0.9;
     hatBrim.castShadow = true;
     runner.add(hatBrim);
+    const hatBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.257, 0.257, 0.045, 24),
+      leather,
+    );
+    hatBand.position.y = 2.66;
+    runner.add(hatBand);
+    const hatStitch = new THREE.Mesh(
+      new THREE.TorusGeometry(0.358, 0.005, 5, 28),
+      trim,
+    );
+    hatStitch.position.y = 2.605;
+    hatStitch.rotation.x = Math.PI / 2;
+    runner.add(hatStitch);
 
     const satchelStrap = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.45, 0.06), leather);
     satchelStrap.position.set(-0.22, 1.48, -0.43);
@@ -286,26 +351,68 @@ export default function ThreeRun() {
     satchel.castShadow = true;
     runner.add(satchel);
 
-    const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.78, 0.38), pants);
+    const backpack = new THREE.Mesh(new THREE.CapsuleGeometry(0.31, 0.45, 5, 12), packFabric);
     backpack.position.set(0, 1.48, 0.34);
+    backpack.scale.set(1, 1, 0.68);
     backpack.castShadow = true;
     runner.add(backpack);
+    const packTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.105, 0.105, 0.56, 18),
+      packFabric,
+    );
+    packTop.rotation.z = Math.PI / 2;
+    packTop.position.set(0, 1.94, 0.36);
+    packTop.castShadow = true;
+    runner.add(packTop);
+    [-0.21, 0.21].forEach((x) => {
+      const strap = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.75, 4, 8), leather);
+      strap.position.set(x, 1.5, 0.07);
+      strap.castShadow = true;
+      runner.add(strap);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.12, 0.035), trim);
+      buckle.position.set(x, 1.42, -0.005);
+      runner.add(buckle);
+    });
+    const packPocket = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.34, 0.07), leather);
+    packPocket.position.set(0, 1.26, 0.57);
+    packPocket.castShadow = true;
+    runner.add(packPocket);
+    const pocketFlap = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.09, 0.025), trim);
+    pocketFlap.position.set(0, 1.43, 0.615);
+    runner.add(pocketFlap);
 
     const makeArm = (side: number) => {
       const arm = new THREE.Group();
-      arm.position.set(side * 0.48, 1.83, 0);
-      const part = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.55, 4, 8), skin);
-      part.position.y = -0.25;
-      part.castShadow = true;
-      arm.add(part);
-      const wrist = new THREE.Mesh(
-        new THREE.SphereGeometry(0.125, 10, 8),
-        new THREE.MeshStandardMaterial({ color: "#5f6f4d", roughness: 0.9 }),
+      arm.position.set(side * 0.43, 1.82, 0);
+      const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.34, 5, 12), shirt);
+      sleeve.position.y = -0.2;
+      sleeve.castShadow = true;
+      arm.add(sleeve);
+      const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 10), shirt);
+      elbow.position.y = -0.43;
+      elbow.castShadow = true;
+      arm.add(elbow);
+      const forearm = new THREE.Group();
+      forearm.position.set(side * 0.025, -0.43, 0);
+      const forearmSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.3, 5, 12), shirt);
+      forearmSleeve.position.y = -0.16;
+      forearmSleeve.castShadow = true;
+      forearm.add(forearmSleeve);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.07, 12), leather);
+      cuff.position.y = -0.34;
+      forearm.add(cuff);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), skin);
+      hand.position.y = -0.43;
+      hand.castShadow = true;
+      forearm.add(hand);
+      const glove = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.082, 0.06, 4, 8),
+        leather,
       );
-      wrist.position.set(0, -0.64, 0);
-      wrist.scale.set(1, 0.75, 1);
-      wrist.castShadow = true;
-      arm.add(wrist);
+      glove.position.y = -0.45;
+      glove.castShadow = true;
+      forearm.add(glove);
+      arm.add(forearm);
       return arm;
     };
     const leftArm = makeArm(-1);
@@ -315,18 +422,27 @@ export default function ThreeRun() {
     const makeLeg = (side: number) => {
       const leg = new THREE.Group();
       leg.position.set(side * 0.22, 1.05, 0);
-      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.58, 4, 8), pants);
-      upper.position.y = -0.38;
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.52, 5, 10), pants);
+      upper.position.y = -0.32;
       upper.castShadow = true;
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.48), boots);
-      foot.position.set(0, -0.77, -0.09);
-      foot.castShadow = true;
-      leg.add(upper, foot);
+      const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.42, 5, 10), pants);
+      lower.position.set(0, -0.72, 0.025);
+      lower.castShadow = true;
+      const boot = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.27, 5, 10), boots);
+      boot.rotation.x = Math.PI / 2;
+      boot.position.set(0, -1.02, -0.08);
+      boot.scale.set(1, 0.9, 0.7);
+      boot.castShadow = true;
+      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), boots);
+      toe.position.set(0, -1.06, -0.24);
+      toe.scale.set(1, 0.55, 1.25);
+      toe.castShadow = true;
+      leg.add(upper, lower, boot, toe);
       const kneeWrap = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.16, 0.16, 0.12, 10),
-        new THREE.MeshStandardMaterial({ color: "#b5a36a", roughness: 0.95 }),
+        new THREE.CylinderGeometry(0.17, 0.17, 0.085, 14),
+        trim,
       );
-      kneeWrap.position.y = -0.36;
+      kneeWrap.position.y = -0.31;
       kneeWrap.castShadow = true;
       leg.add(kneeWrap);
       return leg;
@@ -450,10 +566,11 @@ export default function ThreeRun() {
         runner.position.y = jumpRef.current;
         runner.rotation.z = -(targetLaneX - runner.position.x) * 0.08;
         const cycle = time * 0.012;
-        leftArm.rotation.x = Math.sin(cycle) * 0.75;
-        rightArm.rotation.x = -Math.sin(cycle) * 0.75;
-        leftLeg.rotation.x = -Math.sin(cycle) * 0.55;
-        rightLeg.rotation.x = Math.sin(cycle) * 0.55;
+        leftArm.rotation.x = Math.sin(cycle) * 0.42;
+        rightArm.rotation.x = -Math.sin(cycle) * 0.42;
+        leftLeg.rotation.x = -Math.sin(cycle) * 0.38;
+        rightLeg.rotation.x = Math.sin(cycle) * 0.38;
+        runner.position.y = jumpRef.current + Math.abs(Math.sin(cycle)) * 0.035;
         if (slideRef.current > 0) runner.rotation.x = -1.05;
         else runner.rotation.x += (0 - runner.rotation.x) * Math.min(1, dt * 12);
 
