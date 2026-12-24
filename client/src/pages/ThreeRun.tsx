@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
+import type { RunnerGameState } from "../hooks/useBattleSocket";
 
 type Lane = -1 | 0 | 1;
 type EntityType = "coin" | "barrier" | "log" | "branch";
@@ -22,7 +23,18 @@ interface RunStats {
 const STORAGE_KEY = "sunset-run-best";
 const laneX = (lane: Lane) => lane * 2.15;
 
-export default function ThreeRun() {
+interface Props {
+  onExit?: () => void;
+  multiplayer?: {
+    state: RunnerGameState | null;
+    playerId: string;
+    opponentDisconnected: boolean;
+    onProgress: (distance: number, finished?: boolean) => void;
+    onExit: () => void;
+  };
+}
+
+export default function ThreeRun({ multiplayer, onExit }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
   const runningRef = useRef(false);
@@ -35,6 +47,7 @@ export default function ThreeRun() {
   const coinsRef = useRef(0);
   const speedRef = useRef(9);
   const spawnRef = useRef(0.8);
+  const lastProgressSentRef = useRef(0);
   const objectsRef = useRef<{
     scene: THREE.Scene;
     runner: THREE.Group;
@@ -56,6 +69,7 @@ export default function ThreeRun() {
     runningRef.current = false;
     setRunning(false);
     const finalScore = Math.floor(distanceRef.current);
+    if (multiplayer) multiplayer.onProgress(finalScore, true);
     setStats((old) => {
       const best = Math.max(old.best, finalScore);
       localStorage.setItem(STORAGE_KEY, String(best));
@@ -79,11 +93,22 @@ export default function ThreeRun() {
     coinsRef.current = 0;
     speedRef.current = 9;
     spawnRef.current = 0.8;
+    lastProgressSentRef.current = 0;
     runningRef.current = true;
     setPaused(false);
     setRunning(true);
     setStats((old) => ({ ...old, score: 0, coins: 0, speed: 1 }));
   };
+
+  useEffect(() => {
+    if (multiplayer?.state?.status !== "ended") return;
+    runningRef.current = false;
+    setRunning(false);
+    const player = multiplayer.state.players[multiplayer.playerId];
+    if (player) {
+      setStats((old) => ({ ...old, score: player.distance }));
+    }
+  }, [multiplayer?.playerId, multiplayer?.state]);
 
   const moveLane = (direction: -1 | 1) => {
     laneRef.current = Math.max(-1, Math.min(1, laneRef.current + direction)) as Lane;
@@ -545,6 +570,14 @@ export default function ThreeRun() {
       lastTime = time;
       if (runningRef.current) {
         distanceRef.current += speedRef.current * dt * 11;
+        if (multiplayer) {
+          const currentScore = Math.floor(distanceRef.current);
+          if (currentScore - lastProgressSentRef.current >= 50) {
+            multiplayer.onProgress(currentScore);
+            lastProgressSentRef.current = currentScore;
+          }
+          if (currentScore >= (multiplayer.state?.target_distance ?? 1000)) endRun();
+        }
         speedRef.current = Math.min(17, 9 + distanceRef.current / 180);
         spawnRef.current -= dt;
         if (spawnRef.current <= 0) {
@@ -630,10 +663,18 @@ export default function ThreeRun() {
     else if (Math.abs(dy) > 28) dy < 0 ? jump() : slide();
     pointerRef.current = null;
   };
+  const multiplayerOpponent = multiplayer?.state
+    ? Object.values(multiplayer.state.players).find((player) => player.id !== multiplayer.playerId)
+    : null;
 
   return (
     <main className="run-shell" onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
       <canvas ref={canvasRef} className="run-canvas" />
+      {onExit && (
+        <button className="run-menu-button" onClick={onExit}>
+          ← MENU
+        </button>
+      )}
       <header className="run-hud">
         <div className="hud-brand">
           <span className="brand-mark">S</span>
@@ -644,6 +685,15 @@ export default function ThreeRun() {
           <div><small>COINS</small><strong><span className="coin-dot" /> {stats.coins}</strong></div>
         </div>
       </header>
+      {multiplayer && (
+        <div className="race-opponent-hud">
+          <strong>{multiplayerOpponent?.name || "Opponent"}</strong>
+          <span>{multiplayerOpponent?.distance ?? 0}m / 1,000m</span>
+        </div>
+      )}
+      {multiplayer?.opponentDisconnected && (
+        <div className="race-disconnect-notice">Your opponent disconnected.</div>
+      )}
       <button
         className="pause-button"
         aria-label={paused ? "Resume" : "Pause"}
@@ -669,7 +719,7 @@ export default function ThreeRun() {
         <div className="run-overlay" onPointerDown={(event) => event.stopPropagation()}>
           {stats.score > 0 ? (
             <>
-              <p className="eyebrow">RUN COMPLETE</p>
+              <p className="eyebrow">{multiplayer ? "RACE COMPLETE" : "RUN COMPLETE"}</p>
               <h1>{stats.score.toLocaleString()} <small>meters</small></h1>
               <div className="result-row">
                 <span>Coins <b>{stats.coins}</b></span>
@@ -683,8 +733,8 @@ export default function ThreeRun() {
               <p className="intro">Race through a lost 3D jungle, dodge ancient ruins, and collect every coin.</p>
             </>
           )}
-          <button className="primary-button" onClick={startRun}>
-            {stats.score > 0 ? "Run again" : "Start run"} <span>→</span>
+          <button className="primary-button" onClick={multiplayer && stats.score > 0 ? multiplayer.onExit : startRun}>
+            {stats.score > 0 ? (multiplayer ? "Return to menu" : "Run again") : "Start run"} <span>→</span>
           </button>
           <p className="controls">Swipe or use <b>← ↑ ↓ →</b></p>
         </div>

@@ -12,6 +12,10 @@ type Queue struct {
 	players []QueuePlayer
 }
 
+func NewQueue() *Queue {
+	return &Queue{}
+}
+
 func (q *Queue) Join(player QueuePlayer) (QueuePlayer, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
